@@ -27,6 +27,7 @@ Each session starts with a header; every other line has `t`, milliseconds since 
 | `want`, `got`, `waitsel` | Wait for me | `k`, `bar`, `st`, `m` (notes wanted), `hands` |
 | `heard`, `dt` | listening by microphone | `m`, `snr`; `m`, `k`, `ms` |
 | `finger`, `fing-discard`, `livefing`, `reach` | fingering | `note`, `name`, `f`, `src`; `id`; `on`; `v` |
+| `fing-new`, `fing-from`, `fing-in` | named fingerings (docs/fingering-layers-261114.md) | `id`, `from` (a new one of yours); `id` (whose was chosen; "" is the score's own); `from` (file), `ids`, `fit`, `total` (brought in) |
 | `drill`, `leapdrill` | drills started | `from`, the drill's settings |
 | `game`, `round` | games | `game`, `hand`, and per game: `ok`, times (`ms`, `firstMs`…), what was asked and what was played |
 | `player`, `wish` | Who's playing | `name`; `got`, `min` |

@@ -38,6 +38,8 @@ How Keith learns: find the smallest sequence that fails (a thumb crossing, a cha
 
 ## Wobbles: reading the stuck place in variations (Keith's idea, better than a plain loop for reading)
 
+Revised 261114: the moves now rock through the piece's own notes, and look-ahead is a setting. See docs/wobbling-261114.md.
+
 Play through once or a few times. Where it stumbled, the next pass inserts small variations of the stuck cell (the two or three notes around the trouble), moved within the key: one step up, one down, then 1 up 2 down, 2 up 1 down, 2 up 2 down. Then it rolls back into the piece a note or two before the spot, or carries on the pattern if it's still stumbling (with a cap, so it never traps you).
 
 - A loop played six times gets memorised and stops being read; variations that shift each time can't be, so they must be read. And it happens inside the flow of the piece, with no stopping to set up a drill.

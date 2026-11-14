@@ -1,0 +1,72 @@
+# Wobbling: reading a stuck place by rocking through it
+
+November 14, 2026. Keith and Claude. Not built yet. Builds on "Wobbles" in docs/practice-agent-261113.md and changes its moves and its look-ahead (see the last section).
+
+## In short
+
+Pia watches where the player hesitates. Around that spot it works a small window of the piece's own notes, back and forth: forward a note, back two, forward two, back one. Once the turn-around is smooth, it moves on a note. Every so often it sweeps back further to check that the earlier part still holds. Because the path is made on the fly from how the player is doing, it can't be played from memory; it has to be read. The aim is reading and playing together, from the very first lesson. As far as Keith knows, nobody has done this before, so it is built to be changed.
+
+## The moves
+
+- **The window** is a few notes around the stuck note. A move is a step through the piece's own notes: forward some, back some.
+- **The next move depends on the last.** Played well: bigger steps forward, smaller ones back. A stumble: smaller steps, right around the spot.
+- **Moving on:** once the transition is smooth by the current standard (below), the window moves on a note, adding forward.
+- **Sweeps back:** every so often it goes back further (around ten notes) and plays forward through, to check the earlier part is still in the eyes and the hands.
+- **Back into the piece:** when a sweep goes through smoothly, it rolls on into the piece.
+- **A cap**, so it never traps anyone: after a number of rounds without progress, it offers the plain micro-loop or moves on.
+- **Only the piece's own notes, in its own key.** Shifting the stuck notes up or down a step (the Nov 13 plan) is not part of wobbling: practising wrong notes in context is to be avoided, perhaps entirely. That idea moves to side trips, below.
+
+## Good enough is relative
+
+- The standard is the player's own, worked out from the record of everything they've played, and this spot's history.
+- **A rank beginner** may have rhythm dropped entirely: just the right notes with the right fingers. If they can get through the fingering, they go on through the whole piece that way, then again, tightening each time.
+- **Tightening in steps:** fingering, then evenness, then timing against the beat. Before each step, a short friendly word: "You're doing great; let's tighten the timing a little."
+- **Timing error bars** (showing how early or late a note was) belong here: the allowed band narrows as the player steadies.
+
+## The staff while wobbling
+
+- The notation normally moves through the piece in groups of bars. While wobbling it unrolls continuously, a few notes ahead of the playing.
+- **Flowing:** the notes to come show in mid gray (dark enough to read, light enough to tell apart), well ahead.
+- **A stumble:** the gray fades back, leaving the next moves in full black; as the player recovers, the gray creeps back out. It fades rather than snaps, so it doesn't feel like a punishment.
+- **The sweep back is the visible event:** a brief highlight on the part being revisited. An easy rock forward looks just like playing.
+- **No keyboard hints** during wobbling (from Nov 13): the eyes stay on the staff.
+
+## How far ahead to show: a setting, on purpose
+
+The Nov 13 note said wobble notes should appear at least a bar ahead, because fluent readers keep their eyes ahead of their hands, and notes that appear just in time train note-by-note reading. Today's design collapses to the next note or two at a stumble. And each move depends on how the last one went, so a path can't simply be written a bar ahead. Keith (261114): this is new territory; build it so it can be changed.
+
+So look-ahead is one policy, kept in one place, with presets:
+
+1. **Plan a few moves ahead** (to try first): pia lays out the next three or four moves at once and writes them ahead. A stumble re-plans from there and fades the gray, but never shows less than those moves.
+2. **Collapse to one or two notes** at a stumble, regrowing as the player recovers.
+3. **By level:** collapse for rank beginners; past that, never less than a beat ahead.
+
+Each pass records which policy was in effect, so they can be compared from the record later. A teacher can set it (the teacher slot in the practice-agent note).
+
+## Side trips (a separate idea, with room left for it)
+
+Sometimes it makes sense to stop for a moment in the middle of a song to practise a scale, an arpeggio or another figure the passage is built on, then shift smoothly back into the song. Transposed or shifted versions of a pattern belong there, as exercises in their own right, not as altered notes inside the piece. This connects to Drill this and the exercise pool.
+
+## Moments of insight
+
+Wobbling puts the player's attention on a few notes at a time, which is where a harmonic detail lands best. When someone is flowing through a passage they know well, pia can pause the gray future and show a small overlay on the notes just played: the dominant resolving, the same figure a step lower. Once only, and only when fluent: struggle drives the window, fluency drives the insight. Asked as a question first ("notice what this chord does?"), so someone who knows the piece by ear isn't told what they already know. It uses the same machinery as the theorist and the harmony strip already on the list.
+
+## What it needs first
+
+From docs/next-update.md, not built yet:
+
+- Each pass records where it stumbled or went wrong (the step, and the kind: a pause before correct notes, or wrong notes and unevenness).
+- Strict wrong-note handling in Wait for me.
+
+Then, in order: the stuck-spot finder; the path maker (the piece's notes, the spot, the player's history and the policy in; the next few moves out, as a plain function that can be swapped); the unrolling staff with the gray future; the look-ahead presets.
+
+## First slice
+
+Wait for me only (no tempo, so moves are easy to insert). One hand at a time. Preset 1, with the others behind a setting.
+
+## What changed from Nov 13
+
+- **Moves:** rocking through the piece's own notes, not shifted versions of the stuck notes. Shifted versions become side trips, if anything.
+- **Look-ahead:** was "at least a bar ahead"; now a policy with presets, to be tried and compared.
+- **Staff:** the gray future, fading back at a stumble and regrowing.
+- **Standard:** relative to the player, tightened in steps.

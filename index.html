@@ -571,7 +571,7 @@ body.live-fing .fing-row{display:none!important}
         <button class="chip" id="folderScan" type="button" hidden>Look for new pieces</button>
         <label class="tool filebtn">Add files<input type="file" id="addFiles" multiple accept=".musicxml,.xml,.mxl,.mid,.midi"></label>
         <label class="tool filebtn" id="folderBtn" hidden>Add a folder<input type="file" id="addFolder" webkitdirectory multiple></label>
-        <button class="tool" id="addStarter" type="button">Add starter pieces</button>
+        <button class="tool" id="addStarter" type="button" title="Adds the starter pieces you don't have yet; ones already in your library are left as they are">Add new starter pieces</button>
       </div>
     </div>
     <details class="lib-rights" id="libRights">
@@ -625,7 +625,7 @@ body.live-fing .fing-row{display:none!important}
   </section>
 
   <div class="lib-note" id="verLine"></div>
-  <p class="foot">To practice a section: drag the brackets on the strip of bars, or tap a note (on the strip or in the drop notes) and press Set start, then do the same for the end. Dragging across the strip sets a new section in one go, and dragging the drop notes up or down moves through the piece. Play runs it with Repeat or Once; Step and Back move one note or chord at a time and wrap around inside it. Lit keys show finger numbers, 1 = thumb to 5 = little finger. When a piece comes in without fingering (or with only some), Pianissimo suggests the rest and writes it into the score, marked as a suggestion; Edit fingering (under More controls) changes any finger, and your changes go into the score when you press Save fingering or close the piece. A printed finger you change stays in the score as the alternative. MIDI files have no place for fingering, so for them it's kept in the player's own copy, and when a MIDI file keeps both hands on one track the hands are split at middle C. With a MIDI keyboard connected, Wait for me lights the next note for the hand you choose and moves on when you play it; the other hand is played for you, in time.</p>
+  <p class="foot">To practice a section: drag the brackets on the strip of bars, or tap a note (on the strip or in the drop notes) and press Set start, then do the same for the end. Dragging across the strip sets a new section in one go, and dragging the drop notes up or down moves through the piece. Play runs it with Repeat or Once; Step and Back move one note or chord at a time and wrap around inside it. Lit keys show finger numbers, 1 = thumb to 5 = little finger. When a piece comes in without fingering (or with only some), Pianissimo suggests the rest and writes it into the score, marked as a suggestion; Edit fingering (under More controls) changes any finger, and your changes go into the score when you press Save fingering or close the piece, under your name from Who's playing?, so several people's fingerings can sit side by side in one file. In the fingering bar, a list chooses whose fingering you see and play with, and Bring in fingering adds the fingering from a copy of the piece someone sent you. The printed fingering is never changed. MIDI files have no place for fingering, so for them it's kept in the player's own copy, and when a MIDI file keeps both hands on one track the hands are split at middle C. With a MIDI keyboard connected, Wait for me lights the next note for the hand you choose and moves on when you play it; the other hand is played for you, in time.</p>
 </main>
 
 <section class="dock" aria-label="Practice controls">
@@ -660,6 +660,10 @@ body.live-fing .fing-row{display:none!important}
       <button class="chip" id="fingClear" type="button" hidden>Back to the suggestion</button>
       <button class="tool" id="fingSave" type="button" disabled>Save fingering</button>
       <button class="chip" id="fingDone" type="button">Done</button>
+      <span class="fing-from"><select id="fingFrom" class="sec-pick" aria-label="Fingering from" title="Whose fingering you see and play with" hidden></select>
+      <button class="chip" id="fingAbout" type="button" hidden>About this fingering</button>
+      <button class="chip" id="fingIn" type="button" hidden title="Add the named fingering from another copy of this piece, such as a file a friend sent">Bring in fingering…</button>
+      <input type="file" id="fingInFile" accept=".musicxml,.xml,.mxl" hidden></span>
       <span class="fing-help">Tap a note (or play it), then 1–5: it moves on to the next note in that hand. ← → along the hand, ↑ ↓ through a chord, Delete undoes yours.</span>
     </div>
     <div class="row more">
@@ -875,7 +879,7 @@ function finishPiece(p){
     const q = kept[kept.length - 1];
     if (q && Math.abs(q.t - n.t) < 1e-6 && q.midi === n.midi && q.hand === n.hand) {
       q.d = Math.max(q.d, n.d); q.v = Math.max(q.v, n.v);
-      if (!q.finger && n.finger) { q.finger = n.finger; q.fsrc = n.fsrc; q.alt = n.alt; if (n.el) q.el = n.el; }
+      if (!q.finger && n.finger) { q.finger = n.finger; q.fsrc = n.fsrc; q.alt = n.alt; q.pf = n.pf; q.pa = n.pa; q.sf = n.sf; q.lay = n.lay; q.lsg = n.lsg; if (n.el) q.el = n.el; }
       continue;
     }
     kept.push(n);
@@ -892,25 +896,54 @@ class NotMusic extends Error {}
    <notations><technical>. The score's own (printed) fingering is left as it is. Fingering
    the player adds sits in a <notations> block of its own, labelled with a <level> (the
    standard's way of marking an editorial layer): "fingering suggested by Pianissimo" for
-   its suggestions, "fingering chosen in Pianissimo" for yours. When you change a printed
-   finger, the printed one stays in the score, marked alternate="yes". */
-const FSUG = "fingering suggested by Pianissimo", FMINE = "fingering chosen in Pianissimo";
+   its suggestions, and "Pianissimo fingering layer <id>" for a named fingering: one
+   person's way of playing the piece. Each named fingering is described once, in the
+   score's header (<identification><miscellaneous>): who made it, when, and a short note
+   ("small hands"). Several can sit side by side on the same notes; each player chooses
+   which one to play with, and nothing is merged. Scores saved before named fingerings
+   carry "fingering chosen in Pianissimo": that is read as an unnamed fingering ("mine"). */
+const FSUG = "fingering suggested by Pianissimo", FMINE = "fingering chosen in Pianissimo", FLAY = "Pianissimo fingering layer ";
 function levelSrc(nt){
-  for (const c of nt.children) if (c.nodeName === "level") { const t = c.textContent; return /suggested by Pianissimo/i.test(t) ? "sug" : /chosen in Pianissimo/i.test(t) ? "mine" : ""; }
+  for (const c of nt.children) if (c.nodeName === "level") {
+    const t = c.textContent.trim();
+    if (/suggested by Pianissimo/i.test(t)) return "sug";
+    if (/chosen in Pianissimo/i.test(t)) return "L:mine";
+    const m = /^Pianissimo fingering layer\s+([\w-]+)(\s+suggested)?/i.exec(t); if (m) return (m[2] ? "S:" : "L:") + m[1];
+    return "";
+  }
   return "";
 }
+/* everything a note carries: pf the printed finger, pa a printed alternative, sf the suggestion, lay { layer id: finger },
+   lsg { layer id: finger } the suggestions worked out to fit that fingering's own choices (so one person's changes
+   never shift the fingering anyone else sees); 
+   f/src/alt is what's shown when no named fingering is chosen (an unnamed one from before is shown, as it was) */
 function readFingers(el){
-  let f = 0, src = "", alt = 0;
+  let pf = 0, pa = 0, sf = 0; const lay = {}, lsg = {};
   for (const nt of el.children) if (nt.nodeName === "notations") {
     const s = levelSrc(nt);
     for (const tech of nt.children) if (tech.nodeName === "technical") for (const fe of tech.children) if (fe.nodeName === "fingering") {
       const v = parseInt(fe.textContent);
       if (!(v >= 1 && v <= 5) || fe.getAttribute("substitution") === "yes") continue;
-      if (fe.getAttribute("alternate") === "yes") { if (!alt) alt = v; }
-      else if (!f) { f = v; src = s; }
+      if (s === "sug") { if (!sf) sf = v; }
+      else if (s.startsWith("L:")) { const id = s.slice(2); if (!lay[id]) lay[id] = v; }
+      else if (s.startsWith("S:")) { const id = s.slice(2); if (!lsg[id]) lsg[id] = v; }
+      else if (fe.getAttribute("alternate") === "yes") { if (!pa) pa = v; }
+      else if (!pf) pf = v;
     }
   }
-  return { f, src, alt };
+  if (!pf && pa) { pf = pa; pa = 0; }      // only an alternative printed (an older save moved the printed finger aside): it's the printed one
+  const r = { pf, pa, sf, lay: Object.keys(lay).length ? lay : null, lsg: Object.keys(lsg).length ? lsg : null };
+  fview(r, r.lay && r.lay.mine ? "mine" : "");
+  return { f: r.finger, src: r.fsrc, alt: r.alt, pf, pa, sf, lay: r.lay, lsg: r.lsg };
+}
+/* what a note shows with fingering A chosen: A's finger, else the printed one, else A's suggestion, else the score's suggestion */
+function fview(n, A){
+  const lf = A && n.lay && n.lay[A], ls = A && n.lsg && n.lsg[A];
+  if (lf) { n.finger = lf; n.fsrc = "mine"; n.alt = n.pf || 0; }
+  else if (n.pf) { n.finger = n.pf; n.fsrc = ""; n.alt = n.pa || 0; }
+  else if (ls) { n.finger = ls; n.fsrc = "sug"; n.alt = 0; }
+  else if (n.sf) { n.finger = n.sf; n.fsrc = "sug"; n.alt = 0; }
+  else { n.finger = 0; n.fsrc = "sug"; n.alt = 0; }
 }
 const DYNV = {pppp:.2,ppp:.28,pp:.38,p:.5,mp:.62,mf:.74,f:.86,ff:.96,fff:1,ffff:1,sf:.95,sfz:.95,fz:.95,fp:.86,sfp:.9,rf:.9,rfz:.9};
 function parseMusicXML(text, fname, given){
@@ -996,7 +1029,7 @@ function parseMusicXML(text, fname, given){
             continue;
           }
           const fg = readFingers(el);
-          const note = { t, d: Math.max(dq, 1 / 64), midi, hand, finger: fg.f, fsrc: fg.src, alt: fg.alt, v: dyn[staff] ?? dyn[0] ?? .74, alter };
+          const note = { t, d: Math.max(dq, 1 / 64), midi, hand, finger: fg.f, fsrc: fg.src, alt: fg.alt, v: dyn[staff] ?? dyn[0] ?? .74, alter, pf: fg.pf, pa: fg.pa, sf: fg.sf, lay: fg.lay, lsg: fg.lsg };
           if (given) note.el = el;
           notes.push(note);
           if (tieTypes.includes("start")) ties.set(key, note);
@@ -1407,7 +1440,7 @@ function planFingering(piece){
     const N = steps.length;
     if (N === 1) {
       const s = steps[0], best = s.cands.reduce((m, c) => c.cost < m.cost ? c : m);
-      s.ns.forEach((n, j) => { if (!n.finger) { n.finger = best.f[j]; n.auto = true; n.fsrc = "sug"; added++; } });
+      s.ns.forEach((n, j) => { if (!n.finger) { n.finger = best.f[j]; n.auto = true; n.fsrc = "sug"; n.sf = n.finger; added++; } });
       continue;
     }
     // layer i holds states (p = choice at step i-1, c = choice at step i)
@@ -1435,12 +1468,12 @@ function planFingering(piece){
     let p = bestKey >> 6, c = bestKey & 63;
     for (let i = N - 1; i >= 1; i--) {
       const s = steps[i], f = s.cands[c].f;
-      s.ns.forEach((n, j) => { if (!n.finger) { n.finger = f[j]; n.auto = true; n.fsrc = "sug"; added++; } });
+      s.ns.forEach((n, j) => { if (!n.finger) { n.finger = f[j]; n.auto = true; n.fsrc = "sug"; n.sf = n.finger; added++; } });
       const q = backs[i].get(p * 64 + c).back;
       c = p; p = q;
     }
     const s0 = steps[0], f0 = s0.cands[c].f;
-    s0.ns.forEach((n, j) => { if (!n.finger) { n.finger = f0[j]; n.auto = true; n.fsrc = "sug"; added++; } });
+    s0.ns.forEach((n, j) => { if (!n.finger) { n.finger = f0[j]; n.auto = true; n.fsrc = "sug"; n.sf = n.finger; added++; } });
   }
   return added;
 }
@@ -2084,7 +2117,7 @@ function setPiece(p){
   renderSections(); loadPractice(P);
   if (S.wait !== "off") withAudio(() => enterWait(S.a));
   if (FE.on) feStart();
-  recoverEdits(P);
+  flOpen(P).then(() => recoverEdits(p));
   rec({ e: "piece", id: P.id, title: P.title, bars: P.src.bars.length }); recSettings();
   renderSecRow(); exSync();
   if (L.harm) harmOn();
@@ -3953,7 +3986,10 @@ async function removePiece(e){
   setLibNote(`Removed ${e.title}.`); renderLib();
 }
 
-async function importFiles(fileList){
+const libNorm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/* opt.starter: the starter pieces, matched by title (and composer, where both have one), so a renamed file isn't added twice;
+   a starter piece's title is what identifies it, so a corrected starter piece keeps its title and is skipped where it's already in */
+async function importFiles(fileList, opt = {}){
   const files = [...fileList], addedIds = [];
   if (!files.length) return addedIds;
   let added = 0, lastId = null, pdfs = 0; const skipped = [], failed = [], dups = [];
@@ -3963,7 +3999,8 @@ async function importFiles(fileList){
     setLibNote(`Reading ${f.name}…`);
     try {
       const p = await parseFile(f);
-      const existing = libEntries().find(e => e.source === p.source && e.title === p.title);
+      const existing = libEntries().find(e => (e.source === p.source && e.title === p.title)
+        || (opt.starter && libNorm(e.title) === libNorm(p.title) && (!e.composer || !p.composer || libNorm(e.composer) === libNorm(p.composer))));
       if (existing) { dups.push(p.title); continue; }
       fillFingering(p);
       if (db) p.id = await savePiece(p);
@@ -3986,6 +4023,7 @@ async function importFiles(fileList){
   if (skipped.length) bits.push(`${skipped.length} file${skipped.length > 1 ? "s" : ""} skipped (not MusicXML or MIDI).`);
   if (pdfs) bits.push(`Pianissimo reads MusicXML and MIDI, not PDF. Free and paid tools online can convert a PDF to MusicXML; start from a clean, printed score and check the converted file against the original before adding it here.`);
   if (failed.length) bits.push(`Couldn't read: ${failed.join("; ")}.`);
+  if (opt.starter && !added && dups.length && !failed.length) bits.splice(0, bits.length, "You have all the starter pieces already. New ones come with updates to Pianissimo; this button adds them.");
   setLibNote(bits.join(" ") || "Nothing added.", failed.length > 0 || (pdfs > 0 && !added));
   if (lastId && added === 1) openPiece(lastId);
   renderLib();
@@ -4149,7 +4187,7 @@ async function addStarter(){
     if (z.files[name].dir) continue;
     files.push(new File([await z.file(name).async("string")], name.replace(/^.*\//, ""), { type: "application/xml" }));
   }
-  const ids = await importFiles(files);
+  const ids = await importFiles(files, { starter: true });
   try { localStorage.setItem("pianissimo-starter", "1"); } catch (e) {}
   if (!P && !db) startWith(null);
   return ids;
@@ -4460,23 +4498,32 @@ function labelsXML(xml, fing, names){
     return new XMLSerializer().serializeToString(doc);
   } catch (e) { return xml; }
 }
-/* what the staff draws: the fingering in play (yours, the printed, or the suggestion), moved into
-   the note's first <notations> block, where the notation library looks; alternatives left out */
+/* what the staff draws: the fingering in play (the chosen named fingering, the printed, or a suggestion), moved into
+   the note's first <notations> block, where the notation library looks; everything else left out */
 function staffXML(xml){
   if (!/<fingering/.test(xml)) return xml;
+  const A = fingShown();
   try {
     const doc = new DOMParser().parseFromString(xml, "application/xml");
     for (const el of [...doc.getElementsByTagName("note")]) {       // (a fixed list: a live one recounts on every change)
       const nts = [...el.children].filter(c => c.nodeName === "notations");
       if (!nts.length) continue;
-      for (const nt of nts) for (const tech of nt.children) if (tech.nodeName === "technical")
-        for (const fe of [...tech.children]) if (fe.nodeName === "fingering" && fe.getAttribute("alternate") === "yes") fe.remove();
+      const got = { lay: [], pf: [], pa: [], ls: [], sug: [] };
+      for (const nt of nts) {
+        const s = levelSrc(nt);
+        const k = s === "sug" ? "sug" : A && s === "L:" + A ? "lay" : A && s === "S:" + A ? "ls" : s ? "" : null;
+        for (const tech of nt.children) if (tech.nodeName === "technical") for (const fe of [...tech.children]) if (fe.nodeName === "fingering") {
+          const g = k === null ? (fe.getAttribute("alternate") === "yes" ? "pa" : "pf") : k;
+          if (g) got[g].push(fe);
+          fe.remove();
+        }
+      }
+      const win = got.lay.length ? got.lay : got.pf.length ? got.pf : got.pa.length ? got.pa.slice(0, 1) : got.ls.length ? got.ls : got.sug;
       const first = nts[0], lv = kidEl(first, "level"); if (lv) lv.remove();
-      for (const nt of nts.slice(1)) {
-        if (!levelSrc(nt)) continue;
+      for (const nt of nts.slice(1)) if (levelSrc(nt)) nt.remove();
+      if (win.length) {
         let tech = kidEl(first, "technical"); if (!tech) { tech = doc.createElement("technical"); first.appendChild(tech); }
-        for (const t2 of [...nt.children]) if (t2.nodeName === "technical") for (const fe of [...t2.children]) if (fe.nodeName === "fingering") tech.appendChild(fe);
-        nt.remove();
+        for (const fe of win) { fe.removeAttribute("alternate"); tech.appendChild(fe); }
       }
     }
     return new XMLSerializer().serializeToString(doc);
@@ -5001,7 +5048,7 @@ function coachSettings(){
    Sessions/Pianissimo_session_Keith_261026.jsonl (player and day), one line per event. Until the
    folder can be written to, the lines wait in this browser.
    ===================================================================== */
-const BUILD = "261113T1409";   /* yymmddThhmm in the local time of whoever made the change (no zone letter, on purpose); refreshed with every change */
+const BUILD = "261114T1256";   /* yymmddThhmm in the local time of whoever made the change (no zone letter, on purpose); refreshed with every change */
 
 /* ---------- version line, and a note when a newer version has been published ---------- */
 (function(){
@@ -5178,21 +5225,16 @@ function serializeScore(doc, orig){
   if (!/^\s*<\?xml/.test(s)) { const m = /^\s*(<\?xml[^>]*\?>)/.exec(orig || ""); s = (m ? m[1] : '<?xml version="1.0" encoding="UTF-8"?>') + "\n" + s; }
   return s.replace(/(\?>)(?=<)/, "$1\n").replace(/(<!DOCTYPE[^>]*>)(?=<)/, "$1\n");
 }
-/* write one note's fingering into its <note>: src "sug" (a suggestion), "mine" (yours), or "" (the printed one) */
-function writeFinger(doc, el, finger, src){
-  for (const nt of [...el.children]) if (nt.nodeName === "notations" && levelSrc(nt)) {
+/* one labelled block of fingering on a note (the suggestion, or one named fingering); f 0 takes it away */
+function putFingBlock(doc, el, label, f){
+  const want = label === FSUG ? "sug" : label === FMINE ? "L:mine" : / suggested$/.test(label) ? "S:" + label.slice(FLAY.length).replace(/ suggested$/, "") : "L:" + label.slice(FLAY.length);
+  for (const nt of [...el.children]) if (nt.nodeName === "notations" && levelSrc(nt) === want) {
     const prev = nt.previousSibling; nt.remove();
     if (prev && prev.nodeType === 3 && !prev.textContent.trim()) prev.remove();
   }
-  const prim = [], alts = [];
-  for (const nt of el.children) if (nt.nodeName === "notations") for (const tech of nt.children) if (tech.nodeName === "technical")
-    for (const fe of tech.children) if (fe.nodeName === "fingering" && fe.getAttribute("substitution") !== "yes") (fe.getAttribute("alternate") === "yes" ? alts : prim).push(fe);
-  if (src === "mine" && prim.some(fe => parseInt(fe.textContent) === finger)) src = "";
-  if (!src) { if (!prim.length && alts.length) alts[0].removeAttribute("alternate"); return; }
-  if (!finger) return;
-  if (src === "mine") prim.forEach(fe => fe.setAttribute("alternate", "yes"));   // the printed finger stays, as the alternative
+  if (!f) return;
   const nt = doc.createElement("notations"), lv = doc.createElement("level"), tech = doc.createElement("technical"), fe = doc.createElement("fingering");
-  lv.textContent = src === "mine" ? FMINE : FSUG; fe.textContent = String(finger);
+  lv.textContent = label; fe.textContent = String(f);
   tech.appendChild(fe); nt.append(lv, tech);
   let ref = null; for (const c of el.children) if (c.nodeName === "lyric" || c.nodeName === "play" || c.nodeName === "listen") { ref = c; break; }
   const first = el.firstElementChild, pre = first && first.previousSibling;
@@ -5202,6 +5244,18 @@ function writeFinger(doc, el, finger, src){
     const last = el.lastChild, tail = last && last.nodeType === 3 && !last.textContent.trim() ? last : null;
     if (ws) el.insertBefore(doc.createTextNode(ws), tail); el.insertBefore(nt, tail);
   }
+}
+const writeSug = (doc, el, f) => putFingBlock(doc, el, FSUG, f);
+const writeLayer = (doc, el, id, f) => putFingBlock(doc, el, id === "mine" ? FMINE : FLAY + id, f);
+const writeLayerSug = (doc, el, id, f) => putFingBlock(doc, el, FLAY + id + " suggested", f);
+/* where named fingerings don't apply (a piece in another key, an exercise, a drill): one block, the fingering in play.
+   src "sug" (a suggestion), "mine" (yours), or "" (the printed one, already in the score) */
+function writeFinger(doc, el, finger, src){
+  for (const nt of [...el.children]) if (nt.nodeName === "notations" && levelSrc(nt)) {
+    const prev = nt.previousSibling; nt.remove();
+    if (prev && prev.nodeType === 3 && !prev.textContent.trim()) prev.remove();
+  }
+  if (finger && (src === "sug" || src === "mine")) putFingBlock(doc, el, src === "mine" ? FMINE : FSUG, finger);
 }
 /* on the way in: suggest fingers for the notes that have none, and write them into the score */
 function fillFingering(p){
@@ -5213,7 +5267,7 @@ function fillFingering(p){
   if (added && p.xml) {
     try {
       const sd = scoreDoc(p.xml, p.source);
-      for (const n of blank) { const el = n.finger > 0 && sd.els.get(fKey(n)); if (el) writeFinger(sd.doc, el, n.finger, "sug"); }
+      for (const n of blank) { const el = n.finger > 0 && sd.els.get(fKey(n)); if (el) writeSug(sd.doc, el, n.finger); }
       p.xml = serializeScore(sd.doc, p.xml);
     } catch (e) {}
   }
@@ -5233,6 +5287,197 @@ function fingerSummary(p){
   if (!c[""] && !c.sug && !c.mine) return "";
   const base = c[""] && !c.sug ? "fingering from the score" : c[""] ? "printed fingering, the rest suggested" : "fingering suggested by Pianissimo";
   return base + (c.mine ? ` · your fingering on ${c.mine} note${c.mine > 1 ? "s" : ""}` : "");
+}
+
+/* ---------- named fingerings: whose fingering you play with ----------
+   Each player chooses, per piece, which fingering they see: the score's own (printed, the rest suggested), or a named one.
+   The choice is kept in this browser. Changing a finger goes into your own named fingering; if you were looking at
+   someone else's (or at the score's own), a new one of yours is made first, starting as a copy of what you were looking at,
+   so nobody's fingering is ever changed under their name. Fingering from another copy of the same piece (a file a friend
+   sent) can be brought in: notes are matched by hand, pitch and place in the score, and notes that don't line up are left out. */
+const flOK = p => !!(p && !p.tr && !p.ex && !p.frag && p.kind !== "MIDI");
+const flKey = p => "pianissimo-fingfrom-" + (PL.d.cur || "") + "|" + p.id;
+const flMe = () => (typeof PL !== "undefined" && PL.d.cur) || "";
+/* which fingering the staff shows: the chosen one; where named fingerings don't apply, yours over the printed one */
+const fingShown = () => !P ? "" : flOK(P) ? (P.flA || "") : "mine";
+function flRead(doc){      // the named fingerings described in a score's header
+  const out = [];
+  for (const mf of doc.getElementsByTagName("miscellaneous-field")) {
+    const m = /^pianissimo-fingering-layer-([\w-]+)$/.exec(mf.getAttribute("name") || ""); if (!m) continue;
+    let d = {}; try { d = JSON.parse(mf.textContent) || {}; } catch (e) {}
+    out.push({ id: m[1], by: String(d.by || ""), at: String(d.at || ""), from: String(d.from || ""), note: String(d.note || "") });
+  }
+  return out;
+}
+function flWriteHead(doc, ent){      // describe one named fingering in the score's header (<identification><miscellaneous>)
+  const root = doc.documentElement, nl = t => doc.createTextNode(t);
+  let idn = kidEl(root, "identification");
+  if (!idn) {
+    idn = doc.createElement("identification");
+    let ref = null; for (const c of root.children) if (c.nodeName === "defaults" || c.nodeName === "credit" || c.nodeName === "part-list") { ref = c; break; }
+    root.insertBefore(idn, ref); root.insertBefore(nl("\n  "), ref);
+  }
+  let misc = kidEl(idn, "miscellaneous");
+  if (!misc) { misc = doc.createElement("miscellaneous"); idn.appendChild(nl("\n    ")); idn.appendChild(misc); idn.appendChild(nl("\n  ")); }     // last in <identification>, as the standard orders it
+  const name = "pianissimo-fingering-layer-" + ent.id;
+  let f = null; for (const c of misc.children) if (c.nodeName === "miscellaneous-field" && c.getAttribute("name") === name) f = c;
+  if (!f) { f = doc.createElement("miscellaneous-field"); f.setAttribute("name", name); misc.appendChild(nl("\n      ")); misc.appendChild(f); misc.appendChild(nl("\n    ")); }
+  f.textContent = JSON.stringify({ by: ent.by, at: ent.at, from: ent.from, note: ent.note });
+}
+function flList(p, head){      // the header's list, plus any found on the notes with no description
+  const list = head.slice(), have = new Set(list.map(x => x.id));
+  for (const n of (p.src || p).notes) for (const o of [n.lay, n.lsg]) if (o) for (const id in o) if (!have.has(id)) { have.add(id); list.push({ id, by: "", at: "", from: "", note: "" }); }
+  return list;
+}
+function flLoad(p, sd){      // per-note fingering and the header, from the score as a document
+  for (const n of (p.src || p).notes) { const el = sd.els.get(fKey(n)); if (!el) continue; const r = readFingers(el); n.pf = r.pf; n.pa = r.pa; n.sf = r.sf; n.lay = r.lay; n.lsg = r.lsg; }
+  p.fl = flList(p, flRead(sd.doc));
+}
+const flOwn = (p, id) => { const x = id && id !== "mine" && (p.fl || []).find(y => y.id === id); return !!x && x.by === flMe(); };
+function flLabel(x, me = flMe()){
+  if (!x) return "The score's own (printed, the rest suggested)";
+  if (x.id === "mine") return "Earlier changes (no name)";
+  return (x.by || "No name") + (x.by && x.by === me ? " (you)" : "") + (x.note ? " · " + x.note : "") + (x.at ? " · " + x.at : "");
+}
+function flDefault(p){      // what was chosen last, else your newest, else unnamed earlier changes, else the score's own
+  let want = null; try { want = localStorage.getItem(flKey(p)); } catch (e) {}
+  const ids = new Set((p.fl || []).map(x => x.id));
+  if (want !== null && (want === "" || ids.has(want))) return want;
+  const mine = (p.fl || []).filter(x => x.id !== "mine" && x.by === flMe());
+  if (mine.length) return mine.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)))[mine.length - 1].id;
+  return ids.has("mine") ? "mine" : "";
+}
+function flApply(p, A, quiet){
+  p.flA = A || "";
+  for (const n of p.src.notes) if (n.pf !== undefined) fview(n, p.flA);
+  const by = new Map(p.src.notes.map(n => [fKey(n), n]));
+  for (const c of p.notes) { const m = by.get(fKey(c)); if (m && m !== c) { c.finger = m.finger; c.fsrc = m.fsrc; c.alt = m.alt; } }
+  if (P !== p || quiet) return;
+  if (stepIdx >= 0) { clearMarks(); mark(ON[stepIdx], Infinity); }
+  renderDrops(); updateFingUI(); loadStaff(true);
+}
+/* on opening a piece: read its named fingerings and show the one this player chose */
+async function flOpen(p){
+  if (!flOK(p)) { p.fl = []; p.flA = ""; if (P === p) flUI(); return; }
+  let xml = null; try { xml = await getXML(p); } catch (e) {}
+  if (!xml || !/Pianissimo fingering layer|chosen in Pianissimo/.test(xml)) { if (!p.fl) p.fl = []; if (p.flA === undefined) p.flA = ""; if (P === p) updateFingUI(); return; }
+  try { flLoad(p, scoreDoc(xml, p.source)); } catch (e) { p.fl = []; p.flA = ""; return; }
+  const was = p.flA, A = flDefault(p);
+  flApply(p, A, P !== p || (was === A && was !== undefined));
+  if (P === p) updateFingUI();
+}
+function flNewId(p){
+  const have = new Set((p.fl || []).map(x => x.id)); let id;
+  do id = "f" + Math.random().toString(36).slice(2, 6); while (have.has(id));
+  return id;
+}
+/* your own named fingering for the open piece, made now if need be; null where named fingerings don't apply */
+function flMine(){
+  const p = FE.piece;
+  if (!p || p !== P || !flOK(p) || !FE.doc) return null;
+  if (!p.fl) p.fl = [];
+  const me = flMe(), A = p.flA || "";
+  if (flOwn(p, A)) return A;
+  const id = flNewId(p), from = p.fl.find(x => x.id === A);
+  const ent = { id, by: me, at: yymmdd(), from: !A ? "score" : A === "mine" ? "earlier changes" : A, note: "" };
+  for (const m of p.src.notes) {
+    const el = FE.els.get(fKey(m)), f = A && m.lay && m.lay[A], g = A && m.lsg && m.lsg[A];
+    if (f) { m.lay[id] = f; if (el) writeLayer(FE.doc, el, id, f); }
+    if (g) { m.lsg[id] = g; if (el) writeLayerSug(FE.doc, el, id, g); }
+    if (A === "mine" && f) { delete m.lay.mine; if (el) writeLayer(FE.doc, el, "mine", 0); }   // unnamed changes from before become yours
+  }
+  if (A === "mine") p.fl = p.fl.filter(x => x.id !== "mine");
+  p.fl.push(ent); flWriteHead(FE.doc, ent);
+  p.flA = id; try { localStorage.setItem(flKey(p), id); } catch (e) {}
+  FE.stale = true;
+  if (A && A !== "mine") flNote = `Your changes go into a fingering of your own, starting as a copy of ${from ? from.by || "the unnamed one" : "the one shown"}`;
+  rec({ e: "fing-new", id, from: ent.from });
+  return id;
+}
+let flNote = "";
+/* the picker in the fingering bar */
+function flUI(){
+  const sel = $("fingFrom"), about = $("fingAbout"), bring = $("fingIn"); if (!sel) return;
+  const p = P, ok = flOK(p) && p.kind !== "MIDI";
+  bring.hidden = !ok;
+  const list = ok && p.fl || [];
+  sel.hidden = !list.length; about.hidden = !(ok && flOwn(p, p.flA));
+  if (!list.length) return;
+  const me = flMe(), want = [["", flLabel(null)], ...list.map(x => [x.id, flLabel(x, me)])];
+  if (sel.options.length !== want.length || want.some(([v, t], i) => sel.options[i].value !== v || sel.options[i].textContent !== t)) {
+    sel.textContent = ""; for (const [v, t] of want) { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.append(o); }
+  }
+  sel.value = p.flA || "";
+  const cur = list.find(x => x.id === p.flA); about.title = cur && cur.note ? cur.note : "";
+}
+$("fingFrom").addEventListener("change", async e => {
+  const p = P, A = e.target.value; if (!p || !flOK(p)) return;
+  if (FE.piece === p && FE.dirty) await saveFingering(p, false);
+  if (P !== p) return;
+  try { localStorage.setItem(flKey(p), A); } catch (err) {}
+  flApply(p, A);
+  rec({ e: "fing-from", id: A });
+  setStatus("Playing with " + flLabel((p.fl || []).find(x => x.id === A) || null));
+});
+$("fingAbout").addEventListener("click", async () => {
+  const p = P; if (!p || !flOwn(p, p.flA)) return;
+  await feDoc(); if (FE.piece !== p || !FE.doc) return;
+  const x = p.fl.find(y => y.id === p.flA);
+  const t = prompt("A few words about this fingering, for whoever plays with it (for example: small hands, or for the fast tempo):", x.note || "");
+  if (t === null) return;
+  x.note = t.replace(/\s+/g, " ").trim().slice(0, 80);
+  flWriteHead(FE.doc, x); FE.stale = true; FE.dirty++;
+  await saveFingering(p, true); flUI();
+});
+$("fingIn").addEventListener("click", () => $("fingInFile").click());
+$("fingInFile").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) flImport(f); });
+/* bring in the named fingerings from another copy of this piece */
+async function flImport(file){
+  const p = P; if (!flOK(p)) return;
+  await feDoc(); if (FE.piece !== p || !FE.doc) { setStatus("Fingering can be brought into a MusicXML score only"); return; }
+  let inc = null; try { inc = await parseFile(file); } catch (e) {}
+  if (!inc || !inc.xml) { setStatus(`Couldn't read fingering from ${file.name}: it needs to be a MusicXML score`); return; }
+  let head = []; try { head = flRead(new DOMParser().parseFromString(inc.xml, "application/xml")); } catch (e) {}
+  const ids = new Set(); for (const n of inc.notes) for (const o of [n.lay, n.lsg]) if (o) for (const id in o) ids.add(id);
+  if (!ids.size) { setStatus(`${file.name} has no named fingering in it (only printed or suggested)`); return; }
+  if (!p.fl) p.fl = [];
+  const have = new Set(p.fl.map(x => x.id)), map = new Map();
+  for (const id of ids) if (id === "mine" || !have.has(id)) map.set(id, id === "mine" ? flNewId(p) : id);     // one already here came back the way it went
+  if (!map.size) { setStatus("Every named fingering in that file is already here"); return; }
+  const ours = new Map(p.src.notes.map(n => [fKey(n), n]));
+  let total = 0, fit = 0;
+  for (const n of inc.notes) {
+    if (![...map.keys()].some(id => (n.lay && n.lay[id]) || (n.lsg && n.lsg[id]))) continue;
+    total++;
+    const m = ours.get(fKey(n)); if (!m) continue;
+    fit++;
+    const el = FE.els.get(fKey(m));
+    for (const [tid, oid] of map) {
+      const f = n.lay && n.lay[tid], g = n.lsg && n.lsg[tid];
+      if (f) { (m.lay || (m.lay = {}))[oid] = f; if (el) writeLayer(FE.doc, el, oid, f); }
+      if (g) { (m.lsg || (m.lsg = {}))[oid] = g; if (el) writeLayerSug(FE.doc, el, oid, g); }
+    }
+  }
+  if (!fit) { setStatus(`That fingering doesn't fit this score: none of its notes line up, so it was made for a different version of the piece`); return; }
+  const added = [];
+  for (const [tid, oid] of map) {
+    const h = head.find(x => x.id === tid) || { by: "", at: "", from: "", note: "" };
+    const ent = { id: oid, by: tid === "mine" ? "" : h.by, at: h.at, from: h.from, note: tid === "mine" ? `from ${file.name}` : h.note };
+    p.fl.push(ent); flWriteHead(FE.doc, ent); added.push(ent);
+  }
+  FE.stale = true; FE.dirty++;
+  await saveFingering(p, true);
+  if (P === p) updateFingUI();
+  const short = total - fit;
+  setStatus(`Brought in ${added.map(x => flLabel(x)).join("; ")}` + (short ? ` · ${short} of ${total} of its notes didn't line up with this version of the piece and were left out` : "")
+    + ". Choose it under Fingering from.");
+  rec({ e: "fing-in", from: file.name, ids: added.map(x => x.id), fit, total });
+}
+/* a different player: their own choice of fingering for the open piece */
+function flPlayer(){
+  const p = P; if (!flOK(p) || !p.fl || !p.fl.length) { if (p) updateFingUI(); return; }
+  const go = () => { if (P === p) flApply(p, flDefault(p)); };
+  if (FE.piece === p && FE.dirty) saveFingering(p, false).then(go); else go();
 }
 
 /* ---------- writing a piece back where it's kept ---------- */
@@ -5454,7 +5699,7 @@ function feDoc(){
   FE.ready = (async () => {
     let xml = null; try { xml = await getXML(p); } catch (e) {}
     if (!xml || FE.piece !== p) return;
-    try { const sd = scoreDoc(xml, p.source); FE.doc = sd.doc; FE.els = sd.els; } catch (e) {}
+    try { const sd = scoreDoc(xml, p.source); FE.doc = sd.doc; FE.els = sd.els; if (flOK(p)) { const keepA = p.flA; flLoad(p, sd); p.flA = keepA || ""; } } catch (e) {}
   })();
   return FE.ready;
 }
@@ -5473,20 +5718,45 @@ function setFinger(n, f){
   }
   return true;
 }
-/* the suggestions in one hand, worked out again around the fingers that are fixed */
+/* the same, in your own named fingering A: choosing the printed finger takes yours away; 0 takes yours away */
+function setFingerL(n, f, A){
+  const lay = n.lay || (n.lay = {}), cur = lay[A] || 0;
+  if (f) {
+    if (cur === f) return false;
+    if (n.pf && n.pf === f) { if (!cur) return false; delete lay[A]; }
+    else lay[A] = f;
+  } else { if (!cur) return false; delete lay[A]; }
+  if (!Object.keys(lay).length) n.lay = null;
+  fview(n, A);
+  return true;
+}
+/* the suggestions in one hand, worked out again around the fingers that are fixed (the caller keeps the new numbers:
+   as the score's suggestion, or as part of a named fingering) */
 function replan(hand){
-  const ns = P.src.notes.filter(m => m.hand === hand), old = new Map();
+  const ns = P.src.notes.filter(m => m.hand === hand), old = new Map(), sfs = ns.map(m => m.sf);
   ns.forEach(m => { if (m.fsrc === "sug") { old.set(m, m.finger); m.finger = 0; } });
   try { planFingering({ notes: ns }); }
-  catch (e) { old.forEach((f, m) => { if (!m.finger) m.finger = f; }); return []; }
+  catch (e) { old.forEach((f, m) => { if (!m.finger) m.finger = f; }); ns.forEach((m, i) => { m.sf = sfs[i]; }); return []; }
+  ns.forEach((m, i) => { m.sf = sfs[i]; });
   return ns.filter(m => old.has(m) && m.finger !== old.get(m));
 }
 function applyEdit(n, f, quiet){
   if (!n) return 0;
-  if (!FE.snap && !quiet && FE.piece === P) FE.snap = { p: P, xml: P.xml, st: P.src.notes.map(m => [m.finger, m.fsrc, m.alt, m.auto]) };
-  if (!setFinger(n, f)) return 0;
+  if (!FE.snap && !quiet && FE.piece === P) {
+    let rem = null; try { rem = localStorage.getItem(flKey(P)); } catch (e) {}
+    FE.snap = { p: P, xml: P.xml, st: P.src.notes.map(m => [m.finger, m.fsrc, m.alt, m.auto, m.sf, m.lay ? { ...m.lay } : null, m.lsg ? { ...m.lsg } : null]),
+      fl: P.fl ? P.fl.map(x => ({ ...x })) : null, flA: P.flA, rem };
+  }
+  const A = flMine();     // your own named fingering (made now if need be); null where named fingerings don't apply
+  if (!(A ? setFingerL(n, f, A) : setFinger(n, f))) return 0;
   const moved = replan(n.hand).filter(m => m !== n), all = [n, ...moved];
-  if (FE.doc) for (const m of all) { const el = FE.els.get(fKey(m)); if (el) writeFinger(FE.doc, el, m.finger, m.fsrc); }
+  for (const m of all) if (m.fsrc === "sug") { if (A) (m.lsg || (m.lsg = {}))[A] = m.finger; else m.sf = m.finger; }
+  if (FE.doc) for (const m of all) {
+    const el = FE.els.get(fKey(m)); if (!el) continue;
+    if (!A) { writeFinger(FE.doc, el, m.finger, m.fsrc); continue; }
+    if (m === n) writeLayer(FE.doc, el, A, (n.lay && n.lay[A]) || 0);
+    if (m.fsrc === "sug") writeLayerSug(FE.doc, el, A, m.finger);
+  }
   for (const m of all) for (const c of copiesOf(m)) { c.finger = m.finger; c.fsrc = m.fsrc; c.alt = m.alt; }
   FE.dirty++; FE.stale = true;
   FE.ops.push({ k: fKey(n), f });
@@ -5495,8 +5765,9 @@ function applyEdit(n, f, quiet){
   if (!quiet) {
     if (stepIdx >= 0) { clearMarks(); mark(ON[stepIdx], Infinity); }
     renderDrops(); updateFingUI();
-    setStatus(`${n.hand === "r" ? "Right" : "Left"} hand ${n.name}: ` + (n.finger ? `finger ${n.finger}` : "no finger") +
+    setStatus((flNote ? flNote + " · " : "") + `${n.hand === "r" ? "Right" : "Left"} hand ${n.name}: ` + (n.finger ? `finger ${n.finger}` : "no finger") +
       (n.fsrc === "" ? " (as printed)" : n.fsrc === "sug" ? " (suggested)" : "") + (moved.length ? ` · ${moved.length} suggestion${moved.length > 1 ? "s" : ""} nearby changed to fit` : ""));
+    flNote = "";
     clearTimeout(FE.staffT);
     FE.staffT = setTimeout(() => { if (P === FE.piece) { feSyncXML(); loadStaff(true); } }, 2500);
   }
@@ -5524,7 +5795,9 @@ async function saveFingering(p, ask){
 /* live editing asks before keeping or dropping what was changed */
 function feRevert(p, quiet){
   const sn = FE.snap; if (!sn || sn.p !== p) return;
-  p.src.notes.forEach((m, i) => { const o = sn.st[i]; m.finger = o[0]; m.fsrc = o[1]; m.alt = o[2]; m.auto = o[3]; });
+  p.src.notes.forEach((m, i) => { const o = sn.st[i]; m.finger = o[0]; m.fsrc = o[1]; m.alt = o[2]; m.auto = o[3]; m.sf = o[4]; m.lay = o[5] ? { ...o[5] } : null; m.lsg = o[6] ? { ...o[6] } : null; });
+  if (sn.fl) p.fl = sn.fl; p.flA = sn.flA;
+  try { if (sn.rem === null) localStorage.removeItem(flKey(p)); else localStorage.setItem(flKey(p), sn.rem); } catch (e) {}
   for (const c of p.notes) { const m = p.srcKey ? p.srcKey.get(fKey(c)) : null; if (m) { c.finger = m.finger; c.fsrc = m.fsrc; c.alt = m.alt; } }
   p.xml = sn.xml;
   FE.snap = null; FE.dirty = 0; FE.ops = []; FE.stale = false; FE.doc = null; FE.els = null; FE.ready = null;
@@ -5615,6 +5888,7 @@ function feDone(){
   updateFingUI(); renderDrops(); if (stepIdx >= 0) { clearMarks(); mark(ON[stepIdx], Infinity); }
 }
 function updateFingUI(){
+  flUI();
   document.body.classList.toggle("fedit", FE.on);
   $("fingBtn").setAttribute("aria-pressed", String(FE.on));
   $("fingRow").hidden = !FE.on;
@@ -5624,12 +5898,19 @@ function updateFingUI(){
   const n = FE.sel;
   if (n && keyEl[n.midi]) keyEl[n.midi].classList.add("fsel");
   $("fingSeg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(!!n && +b.dataset.f === n.finger)));
-  const what = !n ? "" : !n.finger ? "no finger yet" : n.fsrc === "sug" ? "suggested" : n.fsrc === "mine" ? (n.alt ? `yours; printed ${n.alt}` : "yours") : (n.alt ? `printed (or ${n.alt})` : "printed");
+  const whose = flWhose();
+  const what = !n ? "" : !n.finger ? "no finger yet" : n.fsrc === "sug" ? "suggested" : n.fsrc === "mine" ? (n.alt ? `${whose}; printed ${n.alt}` : whose) : (n.alt ? `printed (or ${n.alt})` : "printed");
   $("fingNote").innerHTML = n ? `<b>${n.hand === "r" ? "Right" : "Left"} hand ${esc(n.name)}</b> · bar ${esc(srcBarLabel(n.st))} · ${n.finger ? "finger " + n.finger : ""} <i>${esc(what)}</i>` : "Tap a note";
   $("fingClear").hidden = !n || n.fsrc !== "mine";
   $("fingClear").textContent = n && n.alt ? `Back to printed ${n.alt}` : "Back to the suggestion";
   $("fingSave").disabled = !FE.dirty;
   $("fingSave").textContent = FE.dirty ? `Save fingering (${FE.dirty} change${FE.dirty > 1 ? "s" : ""})` : "Save fingering";
+}
+/* whose a finger from the chosen fingering is, in words */
+function flWhose(){
+  if (!P || !flOK(P) || !P.flA || P.flA === "mine" || flOwn(P, P.flA)) return "yours";
+  const x = (P.fl || []).find(y => y.id === P.flA);
+  return x && x.by ? x.by + "'s" : "from the chosen fingering";
 }
 /* live editing: a small picker that sits over the falling notes */
 function placeFingPop(){
@@ -5648,7 +5929,7 @@ function fingPopUpdate(){
   pop.hidden = !show;
   if (!show) return;
   const n = FE.sel;
-  const what = !n.finger ? "no finger yet" : n.fsrc === "sug" ? "suggested" : n.fsrc === "mine" ? "yours" : "printed";
+  const what = !n.finger ? "no finger yet" : n.fsrc === "sug" ? "suggested" : n.fsrc === "mine" ? flWhose() : "printed";
   $("fpNote").innerHTML = `<b>${n.hand === "r" ? "R" : "L"} ${esc(n.name)}</b> bar ${esc(srcBarLabel(n.st))} <i>${esc(what)}</i>`;
   $("fpSeg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.f === n.finger)));
   $("fpClear").hidden = n.fsrc !== "mine";
@@ -6092,7 +6373,7 @@ const gSave = () => {
   profSave();
 };
 gLoadPlayer();
-function gPlayerChanged(){ const was = G.running; if (G.on) gStop(); gLoadPlayer(); if (G.on) { gSync(); gShowIntro(); if (was) gStart(); } }
+function gPlayerChanged(){ const was = G.running; if (G.on) gStop(); gLoadPlayer(); if (G.on) { gSync(); gShowIntro(); if (was) gStart(); } flPlayer(); }
 const later = (ms, fn) => { const id = setTimeout(() => { G.timers = G.timers.filter(x => x !== id); if (G.on) fn(); }, ms); G.timers.push(id); return id; };
 const gClearTimers = () => { G.timers.forEach(clearTimeout); G.timers = []; };
 const gMsg = (html, cls) => { const m = $("gMsg"); m.innerHTML = html || ""; m.className = "g-msg" + (cls ? " " + cls : ""); };
@@ -7149,6 +7430,14 @@ const Tour = (function(){
         S1("#fingRow .fing-help", "Quicker", "Arrow keys move along the hand, up and down move through a chord, and Delete takes your change back.", { open: () => { sheetShut(); if (!FE.on) feStart(); }, fe: true }),
         S1("#fingSave", "Save", "Save fingering writes your changes into the piece. Done closes the editor.", { open: () => { sheetShut(); if (!FE.on) feStart(); }, fe: true })
       ] },
+    fingshare: { title: "Fingering from someone else", blurb: "Play with another person's fingering, or share yours", needPiece: true,
+      words: "share sharing send fingering fingerings friend sister teacher someone else whose named bring import file copy hands",
+      steps: [
+        S1("#fingBtn", "Start in Settings", "Edit fingering is under This piece. Tap it to begin.", { open: sheetOpen }),
+        S1("#fingIn", "Bring in fingering", "Choose the score file someone sent you (the same piece). Their fingering is added beside yours, with their name; notes that don't line up with your copy are left out.", { open: () => { sheetShut(); if (!FE.on) feStart(); }, fe: true }),
+        S1("#fingRow", "Whose fingering", "Once a piece has named fingering, a list here chooses whose you see and play with: yours, someone else's, or the score's own. Each player's choice is kept. Changing a finger while looking at someone else's starts one of your own, as a copy of theirs; theirs stays as it was.", { open: () => { sheetShut(); if (!FE.on) feStart(); }, fe: true }),
+        S1("#fingRow", "Sharing yours", "Your fingering is saved in the score file itself, under your name. To share it, send that file. About this fingering adds a few words, such as small hands.", { open: () => { sheetShut(); if (!FE.on) feStart(); }, fe: true })
+      ] },
     wait: { title: "Wait for me", blurb: "The piece waits until you play the notes", needPiece: true,
       words: "wait for me waits stop pause until play along midi keyboard lit notes learn new piece step",
       steps: [
@@ -7165,7 +7454,7 @@ const Tour = (function(){
     library: { title: "Add music", blurb: "Your music folder and starter pieces", needPiece: false, view: "library",
       words: "add music piece pieces library folder file files import musicxml midi starter download new song",
       steps: [
-        S1("#libActions", "Adding pieces", "Choose your music folder to keep your pieces, practice records and sections there. Add files takes MusicXML or MIDI files. Add starter pieces gives you a few to try.", { open: () => { if (document.body.classList.contains("practice")) $("ptLib").click(); }, scroll: true }),
+        S1("#libActions", "Adding pieces", "Choose your music folder to keep your pieces, practice records and sections there. Add files takes MusicXML or MIDI files. Add new starter pieces gives you a few to try, and later adds any new ones without doubling the ones you have.", { open: () => { if (document.body.classList.contains("practice")) $("ptLib").click(); }, scroll: true }),
         S1("#libList", "Your library", "Tap a piece to open it and start practising. Remove takes it off the list.", { scroll: true })
       ] },
     players: { title: "Who's playing", blurb: "Names, minutes and practice records", needPiece: false,
