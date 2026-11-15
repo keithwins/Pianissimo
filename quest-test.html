@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pianissimo · Quest test</title>
+<style>
+  body { background:#000; color:#fff; font:18px/1.45 system-ui, sans-serif; margin:0; padding:20px; max-width:860px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .build { color:#bbb; font-size:14px; margin-bottom:16px; }
+  button { font:inherit; font-size:20px; padding:12px 20px; margin:6px 8px 6px 0; border:2px solid #fff; background:#000; color:#fff; border-radius:8px; }
+  button.go { background:#fff; color:#000; font-weight:700; }
+  table { border-collapse:collapse; margin:10px 0 18px; width:100%; }
+  td { border-bottom:1px solid #444; padding:6px 8px; vertical-align:top; }
+  td:first-child { width:42%; }
+  .ok { color:#00e000; font-weight:700; }
+  .no { color:#ff4040; font-weight:700; }
+  .maybe { color:#ffd000; font-weight:700; }
+  .box { border:1px solid #666; border-radius:8px; padding:12px 14px; margin:12px 0; }
+  video { width:320px; border:1px solid #666; display:block; margin-top:8px; }
+  textarea { width:100%; height:260px; background:#111; color:#fff; font:13px monospace; border:1px solid #666; }
+  label { margin-right:16px; }
+  ol li { margin-bottom:6px; }
+</style>
+</head>
+<body>
+<h1>Quest test for Pianissimo</h1>
+<div class="build">Build 261115T1558</div>
+
+<div class="box">
+<b>What this does:</b> checks what the Quest Browser allows (keyboard over MIDI, passthrough, hand tracking, depth, cameras), then places a virtual keyboard on your real one by watching your fingertip each time you press a key.
+<ol>
+  <li>Plug the RD-88 into the headset's USB-C port.</li>
+  <li>Press <b>Test MIDI</b> and play a note.</li>
+  <li>Press <b>Test camera</b> (optional).</li>
+  <li>Press <b>Start AR</b>. Then, inside: slowly press 6 to 10 <b>white</b> keys spread across the keyboard, one at a time, with the finger chosen below.</li>
+  <li>Play the <b>lowest key (A0)</b> to switch to test mode: every key you play should glow orange. Play normally, fast and slow.</li>
+  <li>Exit with the Meta button. The results appear below; press <b>Copy results</b> and paste them to Claude.</li>
+</ol>
+In AR: lowest key (A0) switches between calibrate and test; top key (C8) clears the calibration.
+</div>
+
+<table id="checks"></table>
+
+<div>
+  <button id="bMidi">Test MIDI</button>
+  <button id="bCam">Test camera</button>
+  <button id="bAR" class="go">Start AR</button>
+</div>
+<div class="box">
+  Calibration finger:
+  <label><input type="radio" name="fing" value="right-index" checked> right index</label>
+  <label><input type="radio" name="fing" value="left-index"> left index</label>
+  <label><input type="radio" name="fing" value="auto"> any (auto)</label>
+</div>
+<div id="midiLive" class="box">MIDI: not tested yet</div>
+<div id="camBox"></div>
+
+<h2>Results</h2>
+<textarea id="report" readonly></textarea>
+<div><button id="bCopy">Copy results</button></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const BUILD = '261115T1558';
+const R = { build: BUILD, ua: navigator.userAgent, checks: {}, midi: {}, camera: {}, session: {}, calib: {}, test: {} };
+const $ = id => document.getElementById(id);
+
+/* ---------- 2D checks ---------- */
+function row(name, state, detail) {
+  R.checks[name] = { state, detail };
+  let tr = document.querySelector(`tr[data-n="${name}"]`);
+  if (!tr) { tr = document.createElement('tr'); tr.dataset.n = name; $('checks').appendChild(tr); }
+  const cls = state === 'yes' ? 'ok' : state === 'no' ? 'no' : 'maybe';
+  const word = state === 'yes' ? 'Works' : state === 'no' ? 'No' : state;
+  tr.innerHTML = `<td>${name}</td><td><span class="${cls}">${word}</span> ${detail || ''}</td>`;
+  writeReport();
+}
+
+async function initialChecks() {
+  row('Secure page (HTTPS)', window.isSecureContext ? 'yes' : 'no');
+  row('WebXR present', navigator.xr ? 'yes' : 'no');
+  if (navigator.xr) {
+    try { row('Passthrough AR session', (await navigator.xr.isSessionSupported('immersive-ar')) ? 'yes' : 'no', '(immersive-ar)'); }
+    catch (e) { row('Passthrough AR session', 'no', e.message); }
+  }
+  row('Web MIDI present', navigator.requestMIDIAccess ? 'yes' : 'no', navigator.requestMIDIAccess ? '(press Test MIDI to confirm)' : '');
+  row('Camera API present', navigator.mediaDevices?.getUserMedia ? 'yes' : 'no', '(press Test camera to confirm)');
+}
+
+/* ---------- MIDI ---------- */
+let midiAccess = null;
+const midiHandlers = [];
+async function setupMidi() {
+  if (midiAccess) return true;
+  if (!navigator.requestMIDIAccess) { row('MIDI keyboard', 'no', 'Web MIDI not available in this browser'); return false; }
+  try {
+    midiAccess = await navigator.requestMIDIAccess();
+    const hook = () => {
+      const names = [];
+      for (const inp of midiAccess.inputs.values()) { names.push(inp.name); inp.onmidimessage = onMidi; }
+      R.midi.inputs = names;
+      row('MIDI keyboard', names.length ? 'yes' : 'maybe', names.length ? names.join(', ') + ' — play a note' : 'access granted, but no keyboard found (check the cable)');
+    };
+    hook(); midiAccess.onstatechange = hook;
+    return true;
+  } catch (e) { row('MIDI keyboard', 'no', e.name + ': ' + e.message); return false; }
+}
+function onMidi(ev) {
+  const [st, n, v] = ev.data; const cmd = st & 0xf0;
+  const t = ev.timeStamp || performance.now();
+  if (cmd === 0x90 && v > 0) { R.midi.notesSeen = (R.midi.notesSeen || 0) + 1; $('midiLive').textContent = `MIDI: note ${noteName(n)} velocity ${v} (${R.midi.notesSeen} notes so far)`; midiHandlers.forEach(h => h('on', n, v, t)); }
+  else if (cmd === 0x80 || (cmd === 0x90 && v === 0)) midiHandlers.forEach(h => h('off', n, 0, t));
+}
+const NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const noteName = n => NAMES[n % 12] + (Math.floor(n / 12) - 1);
+$('bMidi').onclick = setupMidi;
+
+/* ---------- Camera ---------- */
+let camStream = null;
+$('bCam').onclick = async () => {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; $('camBox').innerHTML = ''; $('bCam').textContent = 'Test camera'; return; }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput').map(d => d.label || '(unnamed)');
+    const s = camStream.getVideoTracks()[0].getSettings();
+    R.camera = { devices: devs, width: s.width, height: s.height, frameRate: s.frameRate };
+    row('Headset camera', 'yes', `${s.width}×${s.height} @ ${Math.round(s.frameRate || 0)} fps; cameras: ${devs.join(' | ')}`);
+    $('camBox').innerHTML = '<video autoplay playsinline muted></video>';
+    $('camBox').firstChild.srcObject = camStream;
+    $('bCam').textContent = 'Stop camera';
+  } catch (e) { R.camera = { error: e.name + ': ' + e.message }; row('Headset camera', 'no', e.name + ': ' + e.message); }
+};
+
+/* ---------- Keyboard geometry ---------- */
+const PITCH = 0.0235;            // white key pitch, metres (standard)
+const BLACK = new Set([1, 3, 6, 8, 10]);
+const BLACK_SHIFT = { 1: -0.05, 3: 0.05, 6: -0.08, 8: 0, 10: 0.08 };
+function whiteCount(n) { let c = 0; for (let i = 0; i < n; i++) if (!BLACK.has(i % 12)) c++; return c; }
+// position along the keyboard in white-key units, middle C = 0
+function keyPos(n) {
+  const base = whiteCount(n) - whiteCount(60);
+  return BLACK.has(n % 12) ? base - 0.5 + BLACK_SHIFT[n % 12] : base;
+}
+
+/* ---------- Calibration fit ---------- */
+// samples: {note, s, p:[x,y,z]} white keys only. Model: P ≈ O + s·PITCH·u (u unit, along keyboard)
+let samples = [];
+let model = null;   // {O, u, up, back, pitchFree, rms, max, n, keys, rejected}
+function fit() {
+  let use = samples.filter(x => !x.rejected);
+  for (let pass = 0; pass < 2; pass++) {
+    const keys = new Set(use.map(x => x.note));
+    if (keys.size < 2) { model = null; return; }
+    const ms = use.reduce((a, x) => a + x.s, 0) / use.length;
+    const mp = [0, 1, 2].map(i => use.reduce((a, x) => a + x.p[i], 0) / use.length);
+    // direction from Σ (s - ms)(P - mp)
+    const d = [0, 0, 0]; let ss = 0;
+    use.forEach(x => { const ds = x.s - ms; ss += ds * ds; for (let i = 0; i < 3; i++) d[i] += ds * (x.p[i] - mp[i]); });
+    const v = new THREE.Vector3(...d).divideScalar(ss);        // free fit, metres per white key
+    const pitchFree = v.length();
+    // keep the keyboard level-ish: use world up, remove it from u
+    const up = new THREE.Vector3(0, 1, 0);
+    const u = v.clone().normalize();
+    const O = new THREE.Vector3(...mp).addScaledVector(u, -PITCH * ms);
+    const errs = samples.map(x => new THREE.Vector3(...x.p).sub(O).dot(u) - x.s * PITCH);
+    samples.forEach((x, i) => x.err = errs[i]);
+    if (pass === 0) {
+      samples.forEach(x => x.rejected = Math.abs(x.err) > PITCH / 2);
+      const keep = samples.filter(x => !x.rejected);
+      if (new Set(keep.map(x => x.note)).size >= 2) { use = keep; continue; }
+      samples.forEach(x => x.rejected = false); use = samples.slice();
+    }
+    const good = use.map(x => x.err);
+    const rms = Math.sqrt(good.reduce((a, e) => a + e * e, 0) / good.length);
+    const max = Math.max(...good.map(Math.abs));
+    const span = Math.max(...use.map(x => x.s)) - Math.min(...use.map(x => x.s));
+    // tilt of the fitted line from level, degrees
+    const tilt = Math.asin(Math.max(-1, Math.min(1, u.y))) * 180 / Math.PI;
+    model = { O, u, up, pitchFree, rms, max, n: use.length, keys: keys.size, spanWhiteKeys: span, rejected: samples.length - use.length, tilt };
+    break;
+  }
+  orient();
+}
+let headPos = new THREE.Vector3();
+function orient() {
+  if (!model) return;
+  const up = new THREE.Vector3(0, 1, 0);
+  let back = new THREE.Vector3().crossVectors(up, model.u).normalize();
+  const center = model.O.clone().addScaledVector(model.u, PITCH * (keyPos(64) ));
+  const toKb = center.clone().sub(headPos); toKb.y = 0;
+  if (back.dot(toKb) < 0) back.negate();
+  // true "up" for the key tops: perpendicular to u and back
+  model.back = back;
+  model.up = new THREE.Vector3().crossVectors(model.u, back).normalize();
+  if (model.up.y < 0) model.up.negate();
+  placeKeys();
+}
+
+/* ---------- Three.js scene ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setClearColor(0x000000, 0);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, 1, 0.01, 20);
+scene.add(new THREE.AmbientLight(0xffffff, 1));
+
+const ORANGE = 0xff6a00, GREEN = 0x00d000, RED = 0xff2020, MAGENTA = 0xff00ff;
+const keyMeshes = {};
+const kbGroup = new THREE.Group(); kbGroup.visible = false; scene.add(kbGroup);
+for (let n = 21; n <= 108; n++) {
+  const black = BLACK.has(n % 12);
+  const g = black ? new THREE.BoxGeometry(0.012, 0.003, 0.085) : new THREE.BoxGeometry(0.021, 0.002, 0.10);
+  const glow = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0, depthWrite: false }));
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: GREEN, transparent: true, opacity: 0.55 }));
+  const holder = new THREE.Group(); holder.add(glow); holder.add(edge);
+  kbGroup.add(holder);
+  keyMeshes[n] = { holder, glow, edge, black };
+}
+function placeKeys() {
+  if (!model) { kbGroup.visible = false; return; }
+  kbGroup.visible = true;
+  const basis = new THREE.Matrix4().makeBasis(model.u, model.up, model.back.clone().negate());
+  const q = new THREE.Quaternion().setFromRotationMatrix(basis);
+  for (let n = 21; n <= 108; n++) {
+    const k = keyMeshes[n];
+    const p = model.O.clone().addScaledVector(model.u, keyPos(n) * PITCH);
+    if (k.black) p.addScaledVector(model.up, 0.011).addScaledVector(model.back, 0.045);
+    else p.addScaledVector(model.back, 0.02);
+    k.holder.position.copy(p); k.holder.quaternion.copy(q);
+  }
+}
+
+// fingertip markers
+const tipNames = ['thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'ring-finger-tip', 'pinky-finger-tip'];
+const tipDots = {};
+for (const h of ['left', 'right']) for (const t of tipNames) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.004, 10, 8), new THREE.MeshBasicMaterial({ color: MAGENTA }));
+  m.visible = false; scene.add(m); tipDots[h + ':' + t] = m;
+}
+const sampleDots = new THREE.Group(); scene.add(sampleDots);
+function redrawSampleDots() {
+  sampleDots.clear();
+  samples.forEach(x => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.003, 8, 6), new THREE.MeshBasicMaterial({ color: x.rejected ? RED : GREEN }));
+    m.position.set(...x.p); sampleDots.add(m);
+  });
+}
+
+// status panel
+const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 560;
+const pctx = pc.getContext('2d');
+const ptex = new THREE.CanvasTexture(pc);
+const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.30), new THREE.MeshBasicMaterial({ map: ptex, transparent: true }));
+panel.visible = false; scene.add(panel);
+let panelPlaced = false, panelOnKb = false, lastPanel = 0;
+function drawPanel() {
+  pctx.fillStyle = 'rgba(0,0,0,0.85)'; pctx.fillRect(0, 0, 1024, 560);
+  pctx.fillStyle = '#fff'; pctx.font = 'bold 40px sans-serif';
+  pctx.fillText(mode === 'calib' ? 'CALIBRATE' : 'TEST', 30, 55);
+  pctx.font = '30px sans-serif';
+  const L = [];
+  if (mode === 'calib') L.push(`Press white keys slowly, one at a time (${fingerChoice}).`);
+  else L.push('Play anything. Each key you play should glow.');
+  L.push(`MIDI: ${R.midi.inputs?.length ? R.midi.inputs[0] : 'none'}   Hands: ${handsSeen ? 'tracked' : 'not seen'}`);
+  L.push(`Depth: ${R.session.depth || 'off'}`);
+  L.push(`Samples: ${samples.length} on ${new Set(samples.map(x => x.note)).size} keys`);
+  if (model) {
+    L.push(`Fit error: ${(model.rms * 1000).toFixed(1)} mm typical, ${(model.max * 1000).toFixed(1)} mm worst`);
+    L.push(`Fitted key width: ${(model.pitchFree * 1000).toFixed(1)} mm (real 23.5)   rejected: ${model.rejected}`);
+  }
+  if (testStats.n) L.push(`Test: ${testStats.n} notes, ${Math.round(100 * testStats.hit / testStats.n)}% on the right key, median ${(median(testStats.errs) * 1000).toFixed(1)} mm`);
+  L.push('A0 = calibrate/test   C8 = clear');
+  L.forEach((s, i) => pctx.fillText(s, 30, 110 + i * 54));
+  ptex.needsUpdate = true;
+}
+const median = a => { if (!a.length) return 0; const b = a.map(Math.abs).sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+
+/* ---------- XR session ---------- */
+let mode = 'calib', fingerChoice = 'right-index', handsSeen = false;
+const frames = [];            // ring buffer of {t, tips:{key:[x,y,z]}}
+const pending = [];           // note-ons waiting for frames
+const testStats = { n: 0, hit: 0, errs: [], fast: { n: 0, hit: 0 }, slow: { n: 0, hit: 0 } };
+let lastNoteT = 0;
+
+midiHandlers.push((type, n, v, t) => {
+  if (!renderer.xr.isPresenting) return;
+  if (type === 'off') { if (keyMeshes[n]) keyMeshes[n].glow.material.opacity = 0; return; }
+  if (n === 21) { mode = mode === 'calib' ? 'test' : 'calib'; return; }
+  if (n === 108) { samples = []; model = null; redrawSampleDots(); placeKeys(); return; }
+  if (keyMeshes[n] && mode === 'test') keyMeshes[n].glow.material.opacity = 0.85;
+  const gap = t - lastNoteT; lastNoteT = t;
+  pending.push({ note: n, t, gap });
+});
+
+function tipAt(fr, key) { return fr.tips[key]; }
+function resolvePending() {
+  const now = performance.now();
+  while (pending.length && now - pending[0].t > 70) {
+    const ev = pending.shift();
+    const win = frames.filter(f => f.t >= ev.t - 10 && f.t <= ev.t + 60);
+    if (!win.length) continue;
+    if (mode === 'calib') {
+      if (BLACK.has(ev.note % 12)) continue;
+      let key;
+      if (fingerChoice === 'auto') key = droppedMost(ev.t);
+      else key = (fingerChoice === 'right-index' ? 'right' : 'left') + ':index-finger-tip';
+      if (!key) continue;
+      const pts = win.map(f => tipAt(f, key)).filter(Boolean);
+      if (!pts.length) continue;
+      const p = [0, 1, 2].map(i => { const a = pts.map(q => q[i]).sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; });
+      samples.push({ note: ev.note, s: keyPos(ev.note), p, finger: key });
+      fit(); redrawSampleDots();
+    } else if (model) {
+      // nearest fingertip to this key's line, measured along the keyboard
+      const f = win[Math.floor(win.length / 2)];
+      let best = null;
+      for (const k in f.tips) {
+        const P = new THREE.Vector3(...f.tips[k]);
+        const rel = P.clone().sub(model.O);
+        const along = rel.dot(model.u) - keyPos(ev.note) * PITCH;
+        const dist = Math.hypot(along, rel.dot(model.up), rel.dot(model.back) - (BLACK.has(ev.note % 12) ? 0.045 : 0.02));
+        if (!best || dist < best.dist) best = { along, dist };
+      }
+      if (!best || best.dist > 0.08) continue;          // no finger near it: skip
+      const halfKey = BLACK.has(ev.note % 12) ? 0.006 : PITCH / 2;
+      const hit = Math.abs(best.along) <= halfKey;
+      testStats.n++; if (hit) testStats.hit++; testStats.errs.push(best.along);
+      const bucket = ev.gap < 250 ? testStats.fast : testStats.slow; bucket.n++; if (hit) bucket.hit++;
+    }
+  }
+}
+function droppedMost(t) {
+  const now = frames.filter(f => Math.abs(f.t - t) < 20).pop();
+  const before = frames.filter(f => f.t < t - 80 && f.t > t - 160).pop();
+  if (!now || !before) return null;
+  let best = null, bestDrop = 0;
+  for (const k in now.tips) if (before.tips[k]) { const d = before.tips[k][1] - now.tips[k][1]; if (d > bestDrop) { bestDrop = d; best = k; } }
+  return best;
+}
+
+renderer.setAnimationLoop((time, frame) => {
+  if (!frame) return;
+  const ref = renderer.xr.getReferenceSpace();
+  const vp = frame.getViewerPose(ref);
+  if (vp) { const p = vp.transform.position; headPos.set(p.x, p.y, p.z); }
+  const session = renderer.xr.getSession();
+  const tips = {};
+  for (const k in tipDots) tipDots[k].visible = false;
+  for (const src of session.inputSources) {
+    if (!src.hand) continue;
+    handsSeen = true;
+    for (const t of tipNames) {
+      const pose = frame.getJointPose(src.hand.get(t), ref);
+      const k = src.handedness + ':' + t;
+      if (pose) { const p = pose.transform.position; tips[k] = [p.x, p.y, p.z]; tipDots[k].position.set(p.x, p.y, p.z); tipDots[k].visible = true; }
+    }
+  }
+  const t = performance.now();
+  frames.push({ t, tips }); while (frames.length && t - frames[0].t > 1500) frames.shift();
+  resolvePending();
+
+  if (!panelPlaced && vp) {
+    const o = vp.transform.orientation;
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(o.x, o.y, o.z, o.w)); fwd.y = 0; fwd.normalize();
+    panel.position.copy(headPos).addScaledVector(fwd, 0.7); panel.position.y += 0.05;
+    panel.lookAt(headPos); panel.visible = true; panelPlaced = true;
+  }
+  if (model && model.keys >= 4 && !panelOnKb) {
+    const c = model.O.clone().addScaledVector(model.u, keyPos(64) * PITCH);
+    panel.position.copy(c).addScaledVector(model.back, 0.25).addScaledVector(model.up, 0.28);
+    panel.lookAt(headPos); panelOnKb = true;
+  }
+  if (t - lastPanel > 200) { drawPanel(); lastPanel = t; }
+  renderer.render(scene, camera);
+});
+
+$('bAR').onclick = async () => {
+  fingerChoice = document.querySelector('input[name=fing]:checked').value;
+  const base = { requiredFeatures: ['local'], optionalFeatures: ['hand-tracking', 'anchors', 'plane-detection', 'hit-test', 'mesh-detection'] };
+  const depth = { depthSensing: { usagePreference: ['gpu-optimized', 'cpu-optimized'], dataFormatPreference: ['float32', 'luminance-alpha', 'unsigned-short'] } };
+  let session;
+  try {
+    session = await navigator.xr.requestSession('immersive-ar', { ...base, optionalFeatures: [...base.optionalFeatures, 'depth-sensing'], ...depth });
+  } catch (e) {
+    R.session.depthRequestError = e.message;
+    try { session = await navigator.xr.requestSession('immersive-ar', base); }
+    catch (e2) { row('AR session start', 'no', e2.message); return; }
+  }
+  const feats = session.enabledFeatures ? Array.from(session.enabledFeatures) : ['(browser did not report)'];
+  R.session.enabledFeatures = feats;
+  R.session.depth = session.depthUsage ? `${session.depthUsage}, ${session.depthDataFormat}` : (feats.includes('depth-sensing') ? 'on' : 'off');
+  row('AR session start', 'yes', 'features: ' + feats.join(', '));
+  row('Hand tracking', feats.includes('hand-tracking') ? 'yes' : 'no');
+  row('Depth sensing', feats.includes('depth-sensing') ? 'yes' : 'no', R.session.depth);
+  row('Anchors', feats.includes('anchors') ? 'yes' : 'no');
+  row('Plane detection', feats.includes('plane-detection') ? 'yes' : 'no');
+  mode = 'calib'; panelPlaced = false; panelOnKb = false;
+  session.addEventListener('end', onEnd);
+  await renderer.xr.setSession(session);
+  setupMidi();
+};
+
+function onEnd() {
+  for (const n in keyMeshes) keyMeshes[n].glow.material.opacity = 0;
+  R.calib = model ? {
+    samples: samples.length, keys: model.keys, spanWhiteKeys: model.spanWhiteKeys, rejected: model.rejected,
+    typicalErrorMm: +(model.rms * 1000).toFixed(1), worstErrorMm: +(model.max * 1000).toFixed(1),
+    fittedKeyWidthMm: +(model.pitchFree * 1000).toFixed(2), tiltDeg: +model.tilt.toFixed(1),
+    perSample: samples.map(x => ({ note: noteName(x.note), errMm: +(x.err * 1000).toFixed(1), rejected: !!x.rejected, finger: x.finger }))
+  } : { samples: samples.length, note: 'not enough keys for a fit' };
+  R.test = testStats.n ? {
+    notes: testStats.n, onRightKeyPct: Math.round(100 * testStats.hit / testStats.n),
+    medianErrorMm: +(median(testStats.errs) * 1000).toFixed(1),
+    fastNotes: testStats.fast, slowNotes: testStats.slow
+  } : { notes: 0 };
+  row('Calibration', model ? (model.rms < 0.006 ? 'yes' : 'maybe') : 'no', model ? `typical error ${(model.rms * 1000).toFixed(1)} mm over ${model.keys} keys` : 'not enough keys');
+  if (testStats.n) row('Glow on the right key', testStats.hit / testStats.n > 0.95 ? 'yes' : 'maybe', `${R.test.onRightKeyPct}% of ${testStats.n} notes`);
+  writeReport();
+}
+
+function writeReport() { $('report').value = JSON.stringify(R, null, 1); }
+$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText($('report').value); $('bCopy').textContent = 'Copied'; } catch { $('report').select(); } };
+
+initialChecks();
+</script>
+</body>
+</html>
