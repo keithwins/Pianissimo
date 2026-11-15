@@ -27,3 +27,7 @@ Pianissimo reads MusicXML and MIDI, not PDF. Free and paid tools online can conv
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Libraries
+
+`lib/` holds the three outside libraries Pianissimo uses, pinned to the versions it was built with: JSZip 3.10.1 (reading .mxl files), OpenSheetMusicDisplay 2.2.0 (the notation) and VexFlow 4.2.3 (the small staff in games). The page loads them from there, so it works offline and no outside copy can be swapped underneath it; a copy of the page served without `lib/` falls back to the same versions on their public CDNs. Imported files over 20 MB are refused, and so is a .mxl whose score would unpack past that.

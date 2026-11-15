@@ -12,6 +12,10 @@ In Wait for me, Pianissimo knows which notes each step wants and when you played
 
 Only Wait for me passes are measured for now. Playing along with playback, or freely, comes later.
 
+Since 261115 each pass also records **where** it went wrong: `slow`, the steps where a pause came before a correct note (reading or deciding), with how many times the usual gap; and `wrongAt`, the steps with wrong notes and how many (the fingers). These feed the stuck-spot finder in wobbling.
+
+**Wrong notes are strict by default** (Settings, Practice): in a chord, any wrong note means lifting and striking the whole chord again; in a run, a wrong note backs up two or three notes (about a beat) so the motion into the note is replayed. Just after backing up, wrong notes are ignored for a moment, since the player may already be correcting. Near-silent grazes (velocity under 10) don't count. Notes heard by microphone (Listen) are always lenient. Lenient: a wrong note is counted and the piece waits for the right one.
+
 ## Points, rules version 1
 
 A first draft. Points are always worked out from the `pass` lines, so when the rules change, everything is counted again (Settings, Coach, **Count again from the record**).

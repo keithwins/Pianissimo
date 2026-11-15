@@ -1,6 +1,6 @@
 # Wobbling: reading a stuck place by rocking through it
 
-November 14, 2026. Keith and Claude. Not built yet. Builds on "Wobbles" in docs/practice-agent-261113.md and changes its moves and its look-ahead (see the last section).
+November 14, 2026. Keith and Claude. First version built 261115 (see the last section). Builds on "Wobbles" in docs/practice-agent-261113.md and changes its moves and its look-ahead (see the last section).
 
 ## In short
 
@@ -82,3 +82,11 @@ Wait for me only (no tempo, so moves are easy to insert). One hand at a time. Bl
 - **Look-ahead:** was "at least a bar ahead"; now a policy with presets, to be tried and compared.
 - **Staff:** the gray future, fading back at a stumble and regrowing.
 - **Standard:** relative to the player, tightened in steps.
+
+## Built 261115: the first version
+
+- **Offered by the coach.** After a pass in Wait for me, a step that stumbled or went wrong in two of the last three passes (or badly in this one) is a stuck spot; the coach card names it ("bar 5, F♯ to G, right hand") with a **Wobble it** button. **Wobble here**, in the Wait for me menu, starts one at the current note by hand. Settings, Practice turns the offers off.
+- **Blocks.** A block is two or more iterations of `s-1 s | s-2 s-1 s | s-1 s s+1 | s-2 … s+1` around the stuck note s, built as a short fragment score (as a hard-moves drill is), each run its own bar so the seams show, the piece's fingering carried along. It is played in Wait for me with no key lights: the eyes stay on the staff.
+- **Between blocks.** Clean (no wrong notes, no pauses): one sweep from six notes before to three after, then back into the piece just past the spot, waiting for the next note. Rough: another block with one more iteration, up to three blocks, then back into the piece regardless. Wrong notes inside a block back up as strict Wait for me does.
+- **Recorded, not scored.** Each block is a `pass` line marked `wob`, and start, block, sweep and return go in as `wobble` lines; blocks earn no points, so they can't be farmed.
+- **Limits for now:** one hand at a time (the hand of the stuck note); chords read as one note per hand (top note right, bottom left); Wait for me only, no tempo; the fragment is drawn whole rather than unrolling, so the gray future and look-ahead presets are still to come.
