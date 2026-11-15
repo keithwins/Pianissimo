@@ -43,6 +43,18 @@ So look-ahead is one policy, kept in one place, with presets:
 
 Each pass records which policy was in effect, so they can be compared from the record later. A teacher can set it (the teacher slot in the practice-agent note).
 
+## Blocks: a few iterations laid out at once (Keith, 261115: the first version to build)
+
+Rather than adapting move by move, pia lays out a **block** of several iterations of one wobble pattern at once (say forward 1, back 2, forward 2, back 1, at least twice), written ahead on the staff.
+
+- **Choreography and notes come apart.** A fixed pattern, repeated at least a minimum number of times (2 to start), lets the shape of the movement be learned once; then attention goes to reading the notes. It still can't be played from memory: the notes under the pattern change as the window moves.
+- **Adapt at cycle boundaries, not mid-cycle.** Step sizes, the window's position and the pattern change only between iterations, so every change lands at a seam the player can see coming.
+- **Never rewrite what's already been read.** Real-time editing only touches iterations beyond the current one and the next (already in the player's eyes). Further ones can be re-planned freely; a change shows with the same gentle fade as the gray future.
+- **Written out, seams visible:** the block is one continuous passage on the staff with light marks between iterations, so the pattern shows. No repeat signs; they would remove the reading.
+- **A stumble inside a block:** strict wrong-note handling backs up within the block and replays; the block itself is left as it is, and the response comes in the next cycle.
+- **Easier to build first:** a block is a fixed fragment, like those the hard-moves drill already makes and draws, so the first version doesn't need the continuously unrolling staff. That stays as the later presentation.
+- This replaces look-ahead preset 1 ("plan a few moves ahead") as the first thing to try. The other presets stay as settings.
+
 ## Side trips (a separate idea, with room left for it)
 
 Sometimes it makes sense to stop for a moment in the middle of a song to practise a scale, an arpeggio or another figure the passage is built on, then shift smoothly back into the song. Transposed or shifted versions of a pattern belong there, as exercises in their own right, not as altered notes inside the piece. This connects to Drill this and the exercise pool.
@@ -62,7 +74,7 @@ Then, in order: the stuck-spot finder; the path maker (the piece's notes, the sp
 
 ## First slice
 
-Wait for me only (no tempo, so moves are easy to insert). One hand at a time. Preset 1, with the others behind a setting.
+Wait for me only (no tempo, so moves are easy to insert). One hand at a time. Blocks of at least two iterations, drawn as a fixed fragment; the unrolling staff and the other look-ahead presets later.
 
 ## What changed from Nov 13
 
