@@ -8,6 +8,8 @@ The library can be searched and filtered by composer, era, key, meter, tempo and
 
 **Use it:** https://keithwins.github.io/pianissimo/ (once Pages is switched on)
 
+**Test version:** https://keithwins.github.io/Pianissimo/wobble/ carries work still being tried out (wobbling, strict wrong notes, intervals, key colours, landmark lines). It shares the same browser storage and music folder as the main page, so the library, players and records are the same in both.
+
 Requires Chrome (or another Chromium browser) for keyboard and folder access.
 
 ## Privacy
@@ -30,4 +32,4 @@ MIT, see [LICENSE](LICENSE).
 
 ## Libraries
 
-`lib/` holds the three outside libraries Pianissimo uses, pinned to the versions it was built with: JSZip 3.10.1 (reading .mxl files), OpenSheetMusicDisplay 2.2.0 (the notation) and VexFlow 4.2.3 (the small staff in games). The page loads them from there, so it works offline and no outside copy can be swapped underneath it; a copy of the page served without `lib/` falls back to the same versions on their public CDNs. Imported files over 20 MB are refused, and so is a .mxl whose score would unpack past that.
+`lib/` holds the three outside libraries the test version (`wobble/`) uses, pinned to the versions it was built with: JSZip 3.10.1 (reading .mxl files), OpenSheetMusicDisplay 2.2.0 (the notation) and VexFlow 4.2.3 (the small staff in games). The page loads them from there, so it works offline and no outside copy can be swapped underneath it; a copy of the page served without `lib/` falls back to the same versions on their public CDNs. Imported files over 20 MB are refused, and so is a .mxl whose score would unpack past that.

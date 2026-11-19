@@ -2,7 +2,9 @@
 
 Things agreed but not built yet. Remove each once it's done.
 
-(Empty at 261115: strict wrong notes, where-it-went-wrong, wobbling blocks, key colours, intervals, landmark lines, the drill's way back, and the bundled libraries all went out in the 261115 update.)
+(261119: the 261115 update (strict wrong notes, where-it-went-wrong, wobbling blocks, key colours, intervals, landmark lines, the drill's way back, bundled libraries) was moved to the test version at `wobble/`; the main page went back to the version before it.)
+
+- **Drop-note highlighting in the test version (Keith, 261119):** some of the wrong notes get highlighted in the falling notes. Find and fix in `wobble/`, then bring the update back to the main page.
 
 ## Offered, not decided
 
