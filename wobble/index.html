@@ -2658,6 +2658,7 @@ function carryOn(k){
       passDone(secs);
     }
     passT0 = 0; extra = 0; fullPass = true; pmReset();
+    if (P && P.wob) { finishWait("End of the block"); return; }      // a wobble block plays once; what comes next is decided between blocks
     if (!S.loop) { if (!closingOnce()) { finishWait(); return; } }      // (Once on an exercise goes on to its closing note, and ends there)
     else n = S.a;
   }
@@ -5035,7 +5036,7 @@ function wobBlock(iters, sweep){
   rec({ e: "wobble", what: sweep ? "sweep" : "block", block: w.blocks, iters, runs: plan.runs.length });
   DRILLFROM = { id: w.src.id, title: w.src.title };
   setPiece(p);
-  S.a = 0; S.b = ON.length - 1; S.loop = false; S.wait = w.hand; S.bpm = 60; syncWaitUI();
+  S.a = 0; S.b = ON.length - 1; S.wait = w.hand; S.bpm = 60; syncWaitUI();      // (Loop is left alone: a block ends after one time through regardless, below)
   if (!document.body.classList.contains("practice")) $("land").click();
   setStatus(sweep ? "A sweep through the neighbourhood, then back into the piece" : `Wobble block ${w.blocks}: rock through it, reading each run`);
   setTimeout(() => { if (P === p) enterWait(0); }, 300);
@@ -5056,7 +5057,7 @@ async function wobReturn(msg){
   S.wait = w.wait; WOB.resume = nextK;
   await openPiece(w.src.id);
   if (!P || P.id !== w.src.id) { WOB.resume = -1; return; }
-  S.a = w.a; S.b = Math.min(w.b, ON.length - 1); S.loop = w.loop; S.wait = w.wait; S.bpm = w.bpm; syncWaitUI(); save();
+  S.a = w.a; S.b = Math.min(w.b, ON.length - 1); S.wait = w.wait; S.bpm = w.bpm; syncWaitUI(); save();
   if (S.wait !== "off") { setTimeout(() => { if (WOB.resume >= 0 && P && P.id === w.src.id) enterWait(wobTake()); }, 1500); setStatus((msg ? msg + " · " : "") + "Your turn, just past the spot"); }      // setPiece's own enterWait picks the point up; this is the fallback
   else { WOB.resume = -1; setStatus(msg || "Back into the piece"); }
   if (typeof buildStrip === "function") buildStrip();
@@ -5232,6 +5233,7 @@ function coachSettings(){
     setStatus(r ? `Counted again: ${r.passes} passes, ${r.total} points` : "Couldn't read the record: the music folder isn't connected"); coachSettings(); };
   const place = mkEl("button", "chip", "Put the card back"); place.type = "button"; place.onclick = () => { CO.pos = null; coSave(); coachPlace(); };
   pr.append(txt, again, place);
+  for (const id of ["psCoachWhen", "psCoachSize", "psCoachShow", "psCoachPts"]) $(id).hidden = !CO.on;      // coach off: the rest of the section folds away
 }
 
 /* =====================================================================
@@ -5243,7 +5245,7 @@ function coachSettings(){
    Sessions/Pianissimo_session_Keith_261026.jsonl (player and day), one line per event. Until the
    folder can be written to, the lines wait in this browser.
    ===================================================================== */
-const BUILD = "261119T1343";   /* yymmddThhmm in the local time of whoever made the change (no zone letter, on purpose); refreshed with every change */
+const BUILD = "261124T1053";   /* yymmddThhmm in the local time of whoever made the change (no zone letter, on purpose); refreshed with every change */
 
 /* ---------- version line, and a note when a newer version has been published ---------- */
 (function(){

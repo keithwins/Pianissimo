@@ -5037,6 +5037,7 @@ function coachSettings(){
     setStatus(r ? `Counted again: ${r.passes} passes, ${r.total} points` : "Couldn't read the record: the music folder isn't connected"); coachSettings(); };
   const place = mkEl("button", "chip", "Put the card back"); place.type = "button"; place.onclick = () => { CO.pos = null; coSave(); coachPlace(); };
   pr.append(txt, again, place);
+  for (const id of ["psCoachWhen", "psCoachSize", "psCoachShow", "psCoachPts"]) $(id).hidden = !CO.on;      // coach off: the rest of the section folds away
 }
 
 /* =====================================================================
@@ -5048,7 +5049,7 @@ function coachSettings(){
    Sessions/Pianissimo_session_Keith_261026.jsonl (player and day), one line per event. Until the
    folder can be written to, the lines wait in this browser.
    ===================================================================== */
-const BUILD = "261119T1343";   /* yymmddThhmm in the local time of whoever made the change (no zone letter, on purpose); refreshed with every change */
+const BUILD = "261124T1053";   /* yymmddThhmm in the local time of whoever made the change (no zone letter, on purpose); refreshed with every change */
 
 /* ---------- version line, and a note when a newer version has been published ---------- */
 (function(){
