@@ -2483,7 +2483,7 @@ function onMidi(e){
   else if (cmd === 0xb0 && d[1] === 64) pedal(d[2] >= 64);
 }
 function showPress(m, on){ if (keyEl[m]) keyEl[m].classList.toggle("press", on); if (GK.el[m]) GK.el[m].classList.toggle("press", on); }
-function keyDown(m, vel, ts){ if (reachCap) reachNote(m); held.add(m); showPress(m, true); liveOn(m, vel || 80); keyAfter(); if (G.on) gKey(m, vel || 80, ts || performance.now()); else if (FE.on) feKey(m); else waitHear(m, vel); }
+function keyDown(m, vel, ts){ stirred(); if (reachCap) reachNote(m); held.add(m); showPress(m, true); liveOn(m, vel || 80); keyAfter(); if (G.on) gKey(m, vel || 80, ts || performance.now()); else if (FE.on) feKey(m); else waitHear(m, vel); }
 function keyUp(m){ held.delete(m); showPress(m, false); liveOff(m); }
 function keyAfter(){ if (typeof harmLive === "function") harmLive(); }
 
@@ -5049,7 +5049,7 @@ function coachSettings(){
    Sessions/Pianissimo_session_Keith_261026.jsonl (player and day), one line per event. Until the
    folder can be written to, the lines wait in this browser.
    ===================================================================== */
-const BUILD = "261124T1053";   /* yymmddThhmm in the local time of whoever made the change (no zone letter, on purpose); refreshed with every change */
+const BUILD = "261206T0005";   /* yymmddThhmm in the local time of whoever made the change (no zone letter, on purpose); refreshed with every change */
 
 /* ---------- version line, and a note when a newer version has been published ---------- */
 (function(){
@@ -7122,9 +7122,17 @@ $("flip").addEventListener("click", () => {
   flipped = !flipped; try { localStorage.setItem("solfeggietto-flip", flipped ? "1" : "0"); } catch (e) {}
   applyView();
 });
-let wakeLock = null;
+/* The screen is kept on while Pianissimo is in use, because playing the piano isn't activity the computer notices (only
+   its own mouse and keyboard are), so it would otherwise blank mid-practice. In use means: playback running, or a key
+   played or the page touched in the last 10 minutes. After that the hold is let go, and the computer's own display
+   settings (blank, sleep, off) take over again; the next key or touch takes it back. */
+const WAKE_IDLE = 10 * 60 * 1000;
+let wakeLock = null, lastActive = performance.now();
+function stirred(){ lastActive = performance.now(); if (!wakeLock) wake(); }
+for (const ev of ["pointerdown", "keydown", "wheel"]) addEventListener(ev, stirred, { passive: true, capture: true });
+setInterval(() => { if (wakeLock) wake(); }, 30000);
 async function wake(){
-  const want = document.body.classList.contains("practice") || playing;
+  const want = playing || (document.body.classList.contains("practice") && performance.now() - lastActive < WAKE_IDLE);
   try {
     if (want && !wakeLock && navigator.wakeLock && document.visibilityState === "visible") {
       wakeLock = await navigator.wakeLock.request("screen");
